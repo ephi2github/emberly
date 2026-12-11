@@ -17,7 +17,8 @@ RUN npm run build
 FROM docker.io/dunglas/frankenphp:1.14.0-php8.4.28-bookworm@sha256:7dfebdddf5f92d0edfceb6905c9fc88e82906639eb5e14644b8851a416da90a9
 # Extensions are compiled first; then pending Debian security updates are applied and the compiler
 # toolchain and kernel headers (linux-libc-dev) are purged, so no build-only packages ship.
-RUN install-php-extensions bcmath intl opcache pcntl pdo_pgsql \
+RUN echo 'Security package refresh 2026-12-11' \
+ && install-php-extensions bcmath intl opcache pcntl pdo_pgsql \
     && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get purge -y --auto-remove $PHPIZE_DEPS linux-libc-dev libc6-dev \
