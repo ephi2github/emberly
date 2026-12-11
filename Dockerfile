@@ -1,5 +1,20 @@
 # syntax=docker/dockerfile:1
 
+# Shared self-contained runtime patch. Identical stages reuse the runner's Docker cache.
+FROM docker.io/library/golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS doxa-php-go
+FROM docker.io/dunglas/frankenphp:1.14.1-builder-php8.4.28-bookworm@sha256:5ac491449bbbce72a5c41b718593135262cae81e9c6468a1f7a421860a54da92 AS doxa-php-build
+ENV GOMAXPROCS=2 GOFLAGS=-p=2 GOMEMLIMIT=3GiB GOTOOLCHAIN=local
+RUN rm -rf /usr/local/go
+COPY --from=doxa-php-go /usr/local/go /usr/local/go
+WORKDIR /go/src/app
+RUN --mount=type=cache,target=/root/.cache/go-build,sharing=locked --mount=type=cache,target=/go/pkg/mod,sharing=locked go get golang.org/x/net@v0.64.0 && go mod tidy \
+ && cd caddy && go get golang.org/x/net@v0.64.0 && go mod tidy
+WORKDIR /go/src/app/caddy/frankenphp
+# Keep CGo compiler artifacts inside this PHP-specific layer; PHP headers differ by variant.
+RUN GOBIN=/out ../../go.sh install -ldflags "-w -s -X 'github.com/caddyserver/caddy/v2.CustomVersion=FrankenPHP v1.14.1 PHP ${PHP_VERSION} Caddy' -X 'github.com/caddyserver/caddy/v2.CustomBinaryName=frankenphp' -X 'github.com/caddyserver/caddy/v2/modules/caddyhttp.ServerHeader=FrankenPHP Caddy'" \
+ && /out/frankenphp version \
+ && go version -m /out/frankenphp | grep -F 'golang.org/x/net' | grep -F 'v0.64.0'
+
 FROM docker.io/library/composer:2.8 AS vendor
 WORKDIR /app
 COPY composer.json composer.lock ./
@@ -14,7 +29,10 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY resources ./resources
 RUN npm run build
 
-FROM docker.io/dunglas/frankenphp:1.14.0-php8.4.28-bookworm@sha256:7dfebdddf5f92d0edfceb6905c9fc88e82906639eb5e14644b8851a416da90a9
+FROM docker.io/dunglas/frankenphp:1.14.1-php8.4.28-bookworm@sha256:c5f78847952eddfc79cb9bad26068f0a8c10fa2064e87e3fd301c07689b8c22e
+# Patched Go runtime; retain the upstream file capability until the app removes it for its port.
+COPY --from=doxa-php-build /out/frankenphp /usr/local/bin/frankenphp
+RUN setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp
 # Extensions are compiled first; then pending Debian security updates are applied and the compiler
 # toolchain and kernel headers (linux-libc-dev) are purged, so no build-only packages ship.
 RUN echo 'Security package refresh 2026-12-11' \
