@@ -35,7 +35,7 @@ COPY --from=doxa-php-build /out/frankenphp /usr/local/bin/frankenphp
 RUN setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp
 # Extensions are compiled first; then pending Debian security updates are applied and the compiler
 # toolchain and kernel headers (linux-libc-dev) are purged, so no build-only packages ship.
-RUN echo 'Security package refresh 2026-12-11' \
+RUN echo 'Security package refresh 2026-12-26' \
  && install-php-extensions bcmath intl opcache pcntl pdo_pgsql \
     && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
